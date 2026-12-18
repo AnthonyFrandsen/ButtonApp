@@ -38,6 +38,8 @@ app:
     flush-interval: ${CACHE_FLUSH_INTERVAL:10s}
     entry-ttl: ${CACHE_ENTRY_TTL:1h}
     activity-granularity: 10s
+  report:
+    score-interval: ${SCORE_REPORT_INTERVAL:60s}
   security:
     bcrypt-strength: 12
   unavailable-retry-after: 5s
