@@ -3,10 +3,13 @@ package dev.practice.buttonapp.service;
 import dev.practice.buttonapp.config.AppProperties;
 import dev.practice.buttonapp.domain.Account;
 import dev.practice.buttonapp.error.ApiException;
+import dev.practice.buttonapp.event.ButtonPressedEvent;
 import dev.practice.buttonapp.repository.AccountRepository;
 import dev.practice.buttonapp.repository.ButtonStateRepository;
 import dev.practice.buttonapp.security.AuthPrincipal;
 import dev.practice.buttonapp.store.RedisStore;
+import java.time.Instant;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -23,18 +26,25 @@ public class ButtonService {
     private final ButtonStateRepository buttonState;
     private final PerfectRoller roller;
     private final AppProperties props;
+    private final ApplicationEventPublisher events;
 
+    /**
+     * {@link ApplicationEventPublisher} is injected like any other bean (it is the application context itself).
+     * Publishing an event decouples the press from whatever reacts to it: this service does not know who listens.
+     */
     public ButtonService(
             RedisStore store,
             AccountRepository accounts,
             ButtonStateRepository buttonState,
             PerfectRoller roller,
-            AppProperties props) {
+            AppProperties props,
+            ApplicationEventPublisher events) {
         this.store = store;
         this.accounts = accounts;
         this.buttonState = buttonState;
         this.roller = roller;
         this.props = props;
+        this.events = events;
     }
 
     /** Redis failures surface as StoreUnavailableException, which the exception handler maps to 503. */
@@ -73,6 +83,12 @@ public class ButtonService {
             long seconds = Math.max(1, (outcome.retryAfterMs() + 999) / 1000);
             throw ApiException.tooManyRequests("Button is cooling down", seconds);
         }
-        return new PressResult(outcome.awardedPerfect() ? ButtonType.PERFECT : ButtonType.STANDARD, outcome.points(), outcome.score());
+        PressResult result = new PressResult(
+                outcome.awardedPerfect() ? ButtonType.PERFECT : ButtonType.STANDARD, outcome.points(), outcome.score());
+        // Only accepted presses get here: cooldown and store-unavailable paths have already thrown.
+        // publishEvent calls synchronous listeners inline; @Async listeners just queue a task and return.
+        events.publishEvent(new ButtonPressedEvent(
+                principal.id(), principal.username(), result.awarded(), result.points(), result.score(), Instant.now()));
+        return result;
     }
 }
