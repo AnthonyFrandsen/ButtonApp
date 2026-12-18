@@ -23,6 +23,7 @@ Log in as the Superadmin you configured in `.env` via `POST /api/v1/auth/login`.
 | `SUPERADMIN_USERNAME`, `SUPERADMIN_PASSWORD` | First Superadmin, seeded when none exists (app refuses to start otherwise) |
 | `REDIS_MAXMEMORY` | Optional, default `128mb` |
 | `CACHE_FLUSH_INTERVAL`, `CACHE_ENTRY_TTL` | Optional, defaults `10s` and `1h` |
+| `SCORE_REPORT_INTERVAL` | Optional, default `60s`: how often the score report is logged |
 
 Useful commands:
 
@@ -49,6 +50,12 @@ button and starts the cooldown. The random source is the `PerfectRoller` bean, r
 A flusher writes changes to PostgreSQL every 10 seconds (and on shutdown). Entries with unflushed changes carry no
 TTL, so the `volatile-lru` eviction policy can only evict clean entries; a miss reloads from PostgreSQL.
 The leaderboard and `GET /users` are served from PostgreSQL, so they can lag by up to one flush interval.
+
+**Scheduled score report.** `ScoreReporter` is a `@Scheduled(fixedRate = app.report.score-interval)` job (first run
+one interval after startup) that logs every active player's score, highest first, as one INFO entry. It pages
+through the active accounts in PostgreSQL 500 at a time and uses the live Redis score when one is cached, so it
+does not lag like the leaderboard. If Redis is down it logs one WARN and reports the flushed PostgreSQL scores.
+It runs on Spring's scheduler thread (shared with the flusher), not on a request thread.
 
 **Last-Superadmin rule.** `POST /me/demote` locks all active Superadmin rows (`SELECT ... FOR UPDATE`, in id
 order) and counts the others inside one transaction, so simultaneous self-demotions cannot leave zero Superadmins.

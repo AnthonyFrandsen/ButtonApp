@@ -19,6 +19,7 @@ final class TestProps {
                 new AppProperties.Superadmin("Root Admin", "root password 12345"),
                 new AppProperties.Button(Duration.ofSeconds(3), 1, 50, 1),
                 new AppProperties.Cache(Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofSeconds(10)),
+                new AppProperties.Report(Duration.ofSeconds(60)),
                 new AppProperties.Security(4),
                 Duration.ofSeconds(5));
     }

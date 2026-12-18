@@ -26,8 +26,8 @@ class SuperadminSeederTest {
     private SuperadminSeeder seeder(String username, String password) {
         AppProperties base = TestProps.props();
         AppProperties props = new AppProperties(
-                base.jwt(), new AppProperties.Superadmin(username, password), base.button(), base.cache(), base.security(),
-                Duration.ofSeconds(5));
+                base.jwt(), new AppProperties.Superadmin(username, password), base.button(), base.cache(), base.report(),
+                base.security(), Duration.ofSeconds(5));
         return new SuperadminSeeder(accounts, encoder, props, audit);
     }
 

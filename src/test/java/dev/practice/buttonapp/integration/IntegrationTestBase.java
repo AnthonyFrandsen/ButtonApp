@@ -64,6 +64,7 @@ public abstract class IntegrationTestBase {
         r.add("app.security.bcrypt-strength", () -> "4");
         r.add("app.button.cooldown", () -> "1500ms");
         r.add("app.cache.flush-interval", () -> "1h"); // tests flush explicitly
+        r.add("app.report.score-interval", () -> "1h"); // tests call report() explicitly
         r.add("app.unavailable-retry-after", () -> "5s");
     }
 
