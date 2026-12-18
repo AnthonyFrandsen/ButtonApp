@@ -65,7 +65,6 @@ class TokenIT extends IntegrationTestBase {
                 .getHeader("X-Renewed-Token");
 
         assertThat(accounts.findById(id).orElseThrow().tokenVersion()).isEqualTo(1);
-        assertThat(redis.opsForHash().get("acct:" + id, "tv")).isEqualTo("1");
 
         get(ME, old).andExpect(status().isUnauthorized());
         get(ME, renewed).andExpect(status().isOk()).andExpect(header().doesNotExist("X-Renewed-Token"));
@@ -132,18 +131,13 @@ class TokenIT extends IntegrationTestBase {
     }
 
     @Test
-    void cacheIsRepairedFromPostgresAndSupersededTokensAreRejected() throws Exception {
+    void bumpingTheVersionSupersedesExistingTokens() throws Exception {
         long id = createAccount("Real User", Role.USER);
         String first = tokenFor(id);
-        get(ME, first).andExpect(status().isOk()); // warms Redis with version 0
+        get(ME, first).andExpect(status().isOk());
         long bumped = accounts.updatePasswordAndBumpVersion(id, encoder.encode(PASSWORD));
-        // PostgreSQL moved on but Redis was not told: the cache says 0, the DB says 1. A token for the DB
-        // version is not in the cache, so the slow path must accept it and repair the cache.
-        String second = jwt.issue(id, bumped);
-        get(ME, second).andExpect(status().isOk());
-        assertThat(redis.opsForHash().get("acct:" + id, "tv")).isEqualTo(String.valueOf(bumped));
-        // The superseded token no longer matches.
         get(ME, first).andExpect(status().isUnauthorized());
+        get(ME, jwt.issue(id, bumped)).andExpect(status().isOk());
     }
 
     @Test

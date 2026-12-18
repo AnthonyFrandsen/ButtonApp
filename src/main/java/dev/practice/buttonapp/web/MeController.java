@@ -39,7 +39,7 @@ public class MeController {
 
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @ErrorResponses({400, 503})
+    @ErrorResponses({400})
     @Operation(
             summary = "Change own password",
             description = "Requires the current password. Invalidates every token for the account, so log in again.")

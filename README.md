@@ -36,16 +36,16 @@ Useful commands:
 ## How it works
 
 **Tokens.** A JWT carries only the account id and a `tokenVersion`; role and status are read from PostgreSQL on
-every request. Outside the final 5 minutes, a token whose version matches Redis skips the version lookup in
-PostgreSQL. Inside the window (or on a mismatch) PostgreSQL decides, and a renewal does
-`UPDATE ... SET token_version = token_version + 1 WHERE id = ? AND token_version = ?` in a transaction together
-with the Redis write, so exactly one of many concurrent requests wins; the rest get 401. The fresh token comes back
+every request in a single indexed read that also checks the token version, so a superseded token is rejected
+immediately. Inside the final 5 minutes a renewal does
+`UPDATE ... SET token_version = token_version + 1 WHERE id = ? AND token_version = ?`, so exactly one of many
+concurrent requests wins; the rest get 401. The fresh token comes back
 in `X-Renewed-Token`, even on error responses. Password changes and resets bump the version the same way.
 
 **The button.** One Lua script in Redis checks the user's cooldown, reads the button, adds the points, re-rolls the
 button and starts the cooldown. The random source is the `PerfectRoller` bean, replaced in tests.
 
-**Redis vs PostgreSQL.** Redis holds `token_version`, `score`, `last_press`, `last_active` and the button state.
+**Redis vs PostgreSQL.** Redis holds `score`, `last_press`, `last_active` and the button state.
 A flusher writes changes to PostgreSQL every 10 seconds (and on shutdown). Entries with unflushed changes carry no
 TTL, so the `volatile-lru` eviction policy can only evict clean entries; a miss reloads from PostgreSQL.
 The leaderboard and `GET /users` are served from PostgreSQL, so they can lag by up to one flush interval.
@@ -60,7 +60,7 @@ Behaviour the requirements left open:
 - `GET /users` takes an optional `status` (`ACTIVE` default, or `FROZEN`). Without it an Admin could never find a
   frozen account to unfreeze, because the PRD excludes frozen accounts from the list.
 - Frozen accounts are never renewed and get 403 (not 401) with a still-valid token. Frozen accounts cannot log in.
-- Password changes and resets need Redis (503 otherwise), so the new token version applies everywhere at once.
+- Authentication, renewal and password changes and resets use PostgreSQL only, so they keep working when Redis is down.
 - `PUT /me/password` returns 204 and invalidates every token; log in again.
 - Roles are changed one tier at a time (`USER -> ADMIN -> SUPERADMIN`); skipping a tier is a 400.
 - Enum values in JSON are upper case (`"ADMIN"`, `"ACTIVE"`).

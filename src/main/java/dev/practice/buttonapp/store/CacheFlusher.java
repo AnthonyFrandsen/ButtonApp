@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Writes Redis-held score, last press, last active and the button state back to PostgreSQL in batches.
- * Token versions are written to PostgreSQL immediately and are not part of this flush.
+ * Token versions are not cached; they live only in PostgreSQL.
  */
 @Component
 public class CacheFlusher {

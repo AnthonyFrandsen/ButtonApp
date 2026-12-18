@@ -8,8 +8,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration
 @EnableScheduling
@@ -26,10 +24,5 @@ public class AppConfig {
     PerfectRoller perfectRoller(AppProperties props) {
         int chance = props.button().perfectChancePercent();
         return () -> ThreadLocalRandom.current().nextInt(100) < chance;
-    }
-
-    @Bean
-    TransactionTemplate transactionTemplate(PlatformTransactionManager tm) {
-        return new TransactionTemplate(tm);
     }
 }
