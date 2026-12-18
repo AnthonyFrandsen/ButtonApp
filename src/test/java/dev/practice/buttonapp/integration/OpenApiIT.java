@@ -26,7 +26,9 @@ class OpenApiIT extends IntegrationTestBase {
             new String[] {"/api/v1/users/{id}/unfreeze", "post"},
             new String[] {"/api/v1/me/demote", "post"},
             new String[] {"/api/v1/users/{id}/role", "put"},
-            new String[] {"/api/v1/users/{id}/password", "put"});
+            new String[] {"/api/v1/users/{id}/password", "put"},
+            new String[] {"/api/v1/admin/maintenance", "get"},
+            new String[] {"/api/v1/admin/maintenance", "put"});
 
     @Test
     void docsArePublicAndCoverEveryEndpoint() throws Exception {

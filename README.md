@@ -53,6 +53,18 @@ The leaderboard and `GET /users` are served from PostgreSQL, so they can lag by 
 **Last-Superadmin rule.** `POST /me/demote` locks all active Superadmin rows (`SELECT ... FOR UPDATE`, in id
 order) and counts the others inside one transaction, so simultaneous self-demotions cannot leave zero Superadmins.
 
+**Maintenance mode.** A Superadmin can switch the API into maintenance mode with
+`PUT /api/v1/admin/maintenance` and body `{"enabled": true}` (`GET` shows the current state; both return
+`{"enabled": bool}`, are Superadmin-only and toggles are audit-logged). While it is on, `MaintenanceFilter` answers every
+`/api/v1/**` request with a 503 Problem Details response and `Retry-After`, except `POST /api/v1/auth/login` and
+requests from an active Superadmin, so they can keep working and switch it off. Swagger UI, `/v3/api-docs` and
+`/error` are unaffected. The filter is added with `addFilterAfter(..., JwtAuthFilter.class)` so it can read the
+`SecurityContext`, and it runs before authorization, so during maintenance even an anonymous or under-privileged
+request gets 503 rather than 401/403. It is created with `new` inside `SecurityConfig`, not declared as a bean:
+Spring Boot registers every `Filter` bean with the servlet container as well, which would run it twice and outside
+Spring Security. The flag is an in-memory `AtomicBoolean`, so it is per instance and resets on restart; several
+instances would need it in shared storage.
+
 ## Design decisions
 
 Behaviour the requirements left open:

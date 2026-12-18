@@ -3,8 +3,10 @@ package dev.practice.buttonapp.config;
 import dev.practice.buttonapp.repository.AccountRepository;
 import dev.practice.buttonapp.security.JwtAuthFilter;
 import dev.practice.buttonapp.security.JwtService;
+import dev.practice.buttonapp.security.MaintenanceFilter;
 import dev.practice.buttonapp.security.ProblemAccessDeniedHandler;
 import dev.practice.buttonapp.security.ProblemAuthenticationEntryPoint;
+import dev.practice.buttonapp.service.MaintenanceMode;
 import dev.practice.buttonapp.store.RedisStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,9 +41,15 @@ public class SecurityConfig {
             JwtService jwt,
             AccountRepository accounts,
             RedisStore store,
-            AppProperties props
+            AppProperties props,
+            MaintenanceMode maintenance
     ) throws Exception {
+        // Both filters are created with `new` rather than declared as @Bean/@Component on purpose: Spring Boot
+        // automatically registers every Filter bean with the servlet container, so a filter bean would run a
+        // second time, outside and before Spring Security, with no SecurityContext. (If a filter must be a bean,
+        // turn that off with a FilterRegistrationBean whose setEnabled(false).)
         JwtAuthFilter jwtFilter = new JwtAuthFilter(jwt, accounts, store, props);
+        MaintenanceFilter maintenanceFilter = new MaintenanceFilter(maintenance, props);
         http.csrf(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)
@@ -76,9 +84,13 @@ public class SecurityConfig {
                     "/api/v1/users/*/role",
                     "/api/v1/users/*/password"
                 ).hasRole("SUPERADMIN")
+                // Rules are checked in order, so this must sit before the /api/v1/** catch-all.
+                .requestMatchers("/api/v1/admin/**").hasRole("SUPERADMIN")
                 .requestMatchers("/api/v1/**").hasRole("USER")
                 .anyRequest().denyAll()
-            ).addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+            ).addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+            // After authentication, so the filter can see whether the caller is a Superadmin.
+            .addFilterAfter(maintenanceFilter, JwtAuthFilter.class);
         return http.build();
     }
 }
