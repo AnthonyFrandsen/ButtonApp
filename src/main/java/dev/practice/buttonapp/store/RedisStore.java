@@ -49,8 +49,10 @@ public class RedisStore {
             return {1, tonumber(ptsStr), newScore, was, tonumber(ARGV[2]), now}
             """;
 
+    // Also drops the retired token-version field (tv), which an older build may have written. See V2 migration.
     // KEYS: acct, dirty. ARGV: id, ttlSec, score, lp, la
     private static final String LOAD_LUA = """
+            redis.call('HDEL', KEYS[1], 'tv')
             redis.call('HSETNX', KEYS[1], 'score', ARGV[3])
             redis.call('HSETNX', KEYS[1], 'lp', ARGV[4])
             redis.call('HSETNX', KEYS[1], 'la', ARGV[5])
@@ -61,8 +63,10 @@ public class RedisStore {
             """;
 
     // Creates the entry if it is missing: the flusher COALESCEs absent fields and a press reloads a missing score.
+    // Drops the retired tv field before the throttle check, so every authenticated request clears it.
     // KEYS: acct, dirty. ARGV: id, minGapMs
     private static final String TOUCH_LUA = """
+            redis.call('HDEL', KEYS[1], 'tv')
             local t = redis.call('TIME')
             local now = t[1] * 1000 + math.floor(t[2] / 1000)
             local la = tonumber(redis.call('HGET', KEYS[1], 'la') or '0')
