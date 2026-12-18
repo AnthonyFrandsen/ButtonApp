@@ -17,7 +17,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration
 @EnableWebSecurity
@@ -40,10 +39,9 @@ public class SecurityConfig {
             JwtService jwt,
             AccountRepository accounts,
             RedisStore store,
-            TransactionTemplate tx,
             AppProperties props
     ) throws Exception {
-        JwtAuthFilter jwtFilter = new JwtAuthFilter(jwt, accounts, store, tx, props);
+        JwtAuthFilter jwtFilter = new JwtAuthFilter(jwt, accounts, store, props);
         http.csrf(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable)

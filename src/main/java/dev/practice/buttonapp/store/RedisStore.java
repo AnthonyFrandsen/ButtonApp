@@ -14,7 +14,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * All Redis access. Cached per account: token version (tv), score, last press (lp, epoch ms) and last
+ * All Redis access. Cached per account: score, last press (lp, epoch ms) and last
  * active (la, epoch ms). Also holds the live button state. Entries that still have unflushed changes sit
  * in the {@code dirty} set and carry no TTL, so the memory eviction policy (volatile-lru) can only evict
  * clean entries.
@@ -49,32 +49,20 @@ public class RedisStore {
             return {1, tonumber(ptsStr), newScore, was, tonumber(ARGV[2]), now}
             """;
 
-    // KEYS: acct, dirty. ARGV: id, ttlSec, tv, score, lp, la
+    // KEYS: acct, dirty. ARGV: id, ttlSec, score, lp, la
     private static final String LOAD_LUA = """
-            redis.call('HSETNX', KEYS[1], 'tv', ARGV[3])
-            redis.call('HSETNX', KEYS[1], 'score', ARGV[4])
-            redis.call('HSETNX', KEYS[1], 'lp', ARGV[5])
-            redis.call('HSETNX', KEYS[1], 'la', ARGV[6])
+            redis.call('HSETNX', KEYS[1], 'score', ARGV[3])
+            redis.call('HSETNX', KEYS[1], 'lp', ARGV[4])
+            redis.call('HSETNX', KEYS[1], 'la', ARGV[5])
             if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 0 then
               redis.call('EXPIRE', KEYS[1], ARGV[2])
             end
             return 1
             """;
 
-    // Token versions only ever increase, so a write can never lower the cached value.
-    // KEYS: acct, dirty. ARGV: id, ttlSec, tv
-    private static final String SET_TV_LUA = """
-            local cur = tonumber(redis.call('HGET', KEYS[1], 'tv') or '-1')
-            if tonumber(ARGV[3]) > cur then redis.call('HSET', KEYS[1], 'tv', ARGV[3]) end
-            if redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 0 then
-              redis.call('EXPIRE', KEYS[1], ARGV[2])
-            end
-            return 1
-            """;
-
+    // Creates the entry if it is missing: the flusher COALESCEs absent fields and a press reloads a missing score.
     // KEYS: acct, dirty. ARGV: id, minGapMs
     private static final String TOUCH_LUA = """
-            if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
             local t = redis.call('TIME')
             local now = t[1] * 1000 + math.floor(t[2] / 1000)
             local la = tonumber(redis.call('HGET', KEYS[1], 'la') or '0')
@@ -105,7 +93,6 @@ public class RedisStore {
     private final RedisScript<List> pressScript = script(PRESS_LUA, List.class);
 
     private final RedisScript<Long> loadScript = script(LOAD_LUA, Long.class);
-    private final RedisScript<Long> setTvScript = script(SET_TV_LUA, Long.class);
     private final RedisScript<Long> touchScript = script(TOUCH_LUA, Long.class);
     private final RedisScript<Long> ackScript = script(ACK_LUA, Long.class);
 
@@ -146,24 +133,6 @@ public class RedisStore {
         }
     }
 
-    // ---- token version ----------------------------------------------------------------------
-
-    public Optional<Long> getTokenVersion(long id) {
-        return exec(() -> {
-            Object v = redis.opsForHash().get(acctKey(id), "tv");
-            return v == null ? Optional.<Long>empty() : Optional.of(Long.parseLong(v.toString()));
-        });
-    }
-
-    public void setTokenVersion(long id, long tokenVersion) {
-        exec(() -> redis.execute(
-                setTvScript,
-                List.of(acctKey(id), DIRTY_KEY),
-                String.valueOf(id),
-                String.valueOf(ttlSeconds()),
-                String.valueOf(tokenVersion)));
-    }
-
     // ---- account cache ----------------------------------------------------------------------
 
     /** Fills in any missing cached fields from the database values. Never overwrites existing fields. */
@@ -173,7 +142,6 @@ public class RedisStore {
                 List.of(acctKey(a.id()), DIRTY_KEY),
                 String.valueOf(a.id()),
                 String.valueOf(ttlSeconds()),
-                String.valueOf(a.tokenVersion()),
                 String.valueOf(a.score()),
                 String.valueOf(toMillis(a.lastPress())),
                 String.valueOf(toMillis(a.lastActive()))));

@@ -20,18 +20,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Authenticates bearer tokens.
- *
- * <ul>
- *   <li>Fast path: token outside the renewal window and its version matches Redis. Only role and status are
- *       read from PostgreSQL.
- *   <li>Slow path: PostgreSQL decides. A superseded token is rejected; inside the renewal window the version
- *       is advanced with an optimistic lock and a fresh token is returned in {@code X-Renewed-Token}.
- * </ul>
+ * Authenticates bearer tokens against PostgreSQL, which is the only authority for role, status and token
+ * version: one indexed read per request. A token whose version does not match is rejected. Inside the
+ * renewal window the version is advanced with an optimistic lock and a fresh token is returned in
+ * {@code X-Renewed-Token}.
  *
  * A request that cannot be authenticated simply continues anonymously, so protected endpoints answer 401
  * through the entry point while public endpoints are unaffected by a stale token.
@@ -44,20 +39,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
     private final AccountRepository accounts;
     private final RedisStore store;
-    private final TransactionTemplate tx;
     private final AppProperties props;
 
     public JwtAuthFilter(
         JwtService jwt,
         AccountRepository accounts,
         RedisStore store,
-        TransactionTemplate tx,
         AppProperties props
     ) {
         this.jwt = jwt;
         this.accounts = accounts;
         this.store = store;
-        this.tx = tx;
         this.props = props;
     }
 
@@ -81,33 +73,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         long id = c.accountId();
         boolean nearExpiry = Duration.between(Instant.now(), c.expiresAt()).compareTo(props.jwt().renewWindow()) < 0;
 
-        Optional<Long> cached = Optional.empty();
-        boolean redisUp = true;
-        try {
-            cached = store.getTokenVersion(id);
-        } catch (StoreUnavailableException e) {
-            redisUp = false;
-        }
-
-        boolean fastPath = !nearExpiry && cached.isPresent() && cached.get() == c.tokenVersion();
-
         Optional<AuthRow> found = accounts.findAuthRow(id);
-        if (found.isEmpty()) {
+        if (found.isEmpty() || found.get().tokenVersion() != c.tokenVersion()) {
             return Optional.empty();
         }
         AuthRow row = found.get();
-
-        if (!fastPath) {
-            if (row.tokenVersion() != c.tokenVersion()) {
-                if (redisUp) {
-                    bestEffort(() -> store.setTokenVersion(id, row.tokenVersion()));
-                }
-                return Optional.empty();
-            }
-            if (redisUp && (cached.isEmpty() || cached.get() != row.tokenVersion())) {
-                bestEffort(() -> store.setTokenVersion(id, row.tokenVersion()));
-            }
-        }
 
         AuthPrincipal principal = new AuthPrincipal(row.id(), row.username(), row.role(), row.status());
         if (row.status() == AccountStatus.FROZEN) {
@@ -115,31 +85,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         if (nearExpiry && !isPasswordChange(req)) {
-            Long renewed;
-            try {
-                renewed = tx.execute(status -> {
-                    Optional<Long> next = accounts.incrementTokenVersionIfEquals(id, c.tokenVersion());
-                    if (next.isEmpty()) {
-                        return null;
-                    }
-                    // A Redis failure here rolls the increment back, so PostgreSQL and Redis never disagree.
-                    store.setTokenVersion(id, next.get());
-                    return next.get();
-                });
-            } catch (StoreUnavailableException e) {
-                renewed = -1L; // renewal skipped; the current token is still valid
-            }
-            if (renewed == null) {
+            // A single conditional UPDATE: exactly one of many concurrent requests with this token wins.
+            Optional<Long> renewed = accounts.incrementTokenVersionIfEquals(id, c.tokenVersion());
+            if (renewed.isEmpty()) {
                 return Optional.empty(); // lost the race to another request carrying the same token
             }
-            if (renewed >= 0) {
-                res.setHeader(RENEWED_HEADER, jwt.issue(id, renewed));
-            }
+            res.setHeader(RENEWED_HEADER, jwt.issue(id, renewed.get()));
         }
 
-        if (redisUp) {
-            bestEffort(() -> store.touch(id));
-        }
+        bestEffort(() -> store.touch(id));
         return Optional.of(principal);
     }
 

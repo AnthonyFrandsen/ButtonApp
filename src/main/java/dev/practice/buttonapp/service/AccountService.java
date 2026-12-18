@@ -49,7 +49,7 @@ public class AccountService {
         return accounts.countByStatus(status);
     }
 
-    /** Self-service change. Needs Redis so the new token version takes effect everywhere immediately. */
+    /** Self-service change. Bumping the token version in PostgreSQL invalidates every existing token. */
     @Transactional
     public void changeOwnPassword(AuthPrincipal principal, String currentPassword, String newPassword) {
         Account a = accounts.findById(principal.id()).orElseThrow(() -> ApiException.unauthorized("Authentication required"));
@@ -59,8 +59,7 @@ public class AccountService {
             throw ApiException.badRequest("Current password is incorrect");
         }
         PasswordRules.validate(newPassword);
-        long version = accounts.updatePasswordAndBumpVersion(a.id(), encoder.encode(newPassword));
-        store.setTokenVersion(a.id(), version);
+        accounts.updatePasswordAndBumpVersion(a.id(), encoder.encode(newPassword));
         audit.record("password_changed", a.id(), a.username(), a.id(), a.username(), null);
     }
 
@@ -72,8 +71,7 @@ public class AccountService {
             throw ApiException.forbidden("A Superadmin password cannot be reset by another account");
         }
         PasswordRules.validate(newPassword);
-        long version = accounts.updatePasswordAndBumpVersion(target.id(), encoder.encode(newPassword));
-        store.setTokenVersion(target.id(), version);
+        accounts.updatePasswordAndBumpVersion(target.id(), encoder.encode(newPassword));
         audit.record("password_reset", actor.id(), actor.username(), target.id(), target.username(), null);
     }
 

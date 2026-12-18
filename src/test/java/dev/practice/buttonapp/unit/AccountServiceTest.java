@@ -80,13 +80,13 @@ class AccountServiceTest {
     // ---- passwords --------------------------------------------------------------------------
 
     @Test
-    void ownPasswordChangeBumpsTheVersionInBothStores() {
+    void ownPasswordChangeBumpsTheVersion() {
         String hash = encoder.encode("current password 1");
         when(accounts.findById(1)).thenReturn(Optional.of(account(1, Role.USER, AccountStatus.ACTIVE, hash)));
         when(accounts.updatePasswordAndBumpVersion(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(3L);
         service.changeOwnPassword(principal(1, Role.USER), "current password 1", "a new long password");
-        verify(store).setTokenVersion(1, 3);
+        verify(accounts).updatePasswordAndBumpVersion(org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
@@ -98,7 +98,7 @@ class AccountServiceTest {
         assertStatus(() -> service.changeOwnPassword(p, null, "a new long password"), HttpStatus.BAD_REQUEST);
         assertStatus(() -> service.changeOwnPassword(p, "x".repeat(80), "a new long password"), HttpStatus.BAD_REQUEST);
         assertStatus(() -> service.changeOwnPassword(p, "current password 1", "short"), HttpStatus.BAD_REQUEST);
-        verify(store, never()).setTokenVersion(anyLong(), anyLong());
+        verify(accounts, never()).updatePasswordAndBumpVersion(anyLong(), org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test

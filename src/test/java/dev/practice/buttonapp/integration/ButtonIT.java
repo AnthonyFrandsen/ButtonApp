@@ -174,16 +174,17 @@ class ButtonIT extends IntegrationTestBase {
             get(BUTTON, "garbage").andExpect(status().isUnauthorized());
             // Authentication and non-button endpoints keep working from PostgreSQL.
             get("/api/v1/me", token).andExpect(status().isOk());
-            // Password changes need Redis so the new token version applies everywhere immediately.
+            // Password changes live entirely in PostgreSQL and still work; the old token is superseded.
             put("/api/v1/me/password", token, json("currentPassword", PASSWORD, "newPassword", "another long password"))
-                    .andExpect(status().isServiceUnavailable());
+                    .andExpect(status().isNoContent());
+            get("/api/v1/me", token).andExpect(status().isUnauthorized());
         } finally {
             docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
         }
         Thread.sleep(500); // let the Redis client settle after the pause
-        get(BUTTON, token).andExpect(status().isOk());
-        // The failed password change rolled back: the old password still works.
         post("/api/v1/auth/login", null, json("username", "Real User", "password", PASSWORD))
+                .andExpect(status().isUnauthorized());
+        post("/api/v1/auth/login", null, json("username", "Real User", "password", "another long password"))
                 .andExpect(status().isOk());
     }
 }

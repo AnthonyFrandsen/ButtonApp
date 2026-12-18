@@ -86,7 +86,7 @@ public class UserController {
 
     @PutMapping("/{id}/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @ErrorResponses({400, 404, 503})
+    @ErrorResponses({400, 404})
     @Operation(
             summary = "Set a non-superadmin's password",
             description = "Superadmin only. No current password needed. Forces the target to log in again.")
