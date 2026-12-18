@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: spring-security-practice
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/buttonapp}
+    username: ${DB_USER:buttonapp}
+    password: ${DB_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 500ms
+      timeout: 500ms
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+app:
+  jwt:
+    # Required. At least 32 bytes (256 bits). Supplied via JWT_SECRET; never committed.
+    secret: ${JWT_SECRET:}
+    ttl: 15m
+    renew-window: 5m
+  superadmin:
+    # Required on first start (when no Superadmin exists yet).
+    username: ${SUPERADMIN_USERNAME:}
+    password: ${SUPERADMIN_PASSWORD:}
+  button:
+    cooldown: 3s
+    standard-points: 1
+    perfect-points: 50
+    perfect-chance-percent: 1
+  cache:
+    flush-interval: ${CACHE_FLUSH_INTERVAL:10s}
+    entry-ttl: ${CACHE_ENTRY_TTL:1h}
+    activity-granularity: 10s
+  security:
+    bcrypt-strength: 12
+  unavailable-retry-after: 5s
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    audit: INFO
