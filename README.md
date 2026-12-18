@@ -50,6 +50,14 @@ A flusher writes changes to PostgreSQL every 10 seconds (and on shutdown). Entri
 TTL, so the `volatile-lru` eviction policy can only evict clean entries; a miss reloads from PostgreSQL.
 The leaderboard and `GET /users` are served from PostgreSQL, so they can lag by up to one flush interval.
 
+**Events and @Async.** After an accepted press (never on cooldown or when Redis is unavailable), `ButtonService`
+publishes a `ButtonPressedEvent` record through `ApplicationEventPublisher`. `ButtonPressLogger` receives it with an
+`@Async @EventListener` method, so the log line is written on Spring Boot's auto-configured `applicationTaskExecutor`
+(threads named `async-N` via `spring.task.execution.thread-name-prefix`) rather than the request thread; `@EnableAsync`
+is on `AppConfig`. `@Async` only works when the call goes through the Spring proxy, so a call from inside the same bean
+runs synchronously. It is a plain `@EventListener` rather than `@TransactionalEventListener` because a press is a
+Redis script, not a database transaction. Tests use `@RecordApplicationEvents` to assert exactly one event per press.
+
 **Last-Superadmin rule.** `POST /me/demote` locks all active Superadmin rows (`SELECT ... FOR UPDATE`, in id
 order) and counts the others inside one transaction, so simultaneous self-demotions cannot leave zero Superadmins.
 

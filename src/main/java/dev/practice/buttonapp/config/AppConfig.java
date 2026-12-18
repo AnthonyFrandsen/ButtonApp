@@ -5,11 +5,18 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+/**
+ * {@code @EnableAsync} turns on {@code @Async} method proxies. No executor is declared here on purpose: Spring Boot
+ * auto-configures {@code applicationTaskExecutor} (a thread pool tuned by {@code spring.task.execution.*}) and
+ * {@code @Async} uses it by default.
+ */
 @Configuration
+@EnableAsync
 @EnableScheduling
 @EnableConfigurationProperties(AppProperties.class)
 public class AppConfig {
